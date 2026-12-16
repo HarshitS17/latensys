@@ -18,4 +18,4 @@ jobs:
           java-version: '17'
           cache: maven
       - name: Build and test
-        run: ./mvnw --batch-mode verify
+        run: mvn --batch-mode clean verify
