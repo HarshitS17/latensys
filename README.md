@@ -1,6 +1,6 @@
 # Latensys
 
-Latensys is a single-upstream API monitoring and rate-limiting application built with Java 17 and Spring Boot. It puts a bounded HTTP gateway in front of an application, records request outcomes, applies atomic Redis sliding-window limits, and shows an authenticated dashboard. The included independent demo service makes the system reproducible without an external API. This v1.0 portfolio release targets one small Linux VM; it is not a multi-tenant SaaS.
+Latensys is a single-upstream API monitoring and rate-limiting application built with Java 17 and Spring Boot. It puts a bounded HTTP gateway in front of an application, records request outcomes, applies atomic Redis sliding-window limits, and shows an authenticated dashboard. The included independent demo service makes the system reproducible without an external API. The current working tree also includes optional consumer keys and administrator-managed policies. It targets one small Linux VM, not a multi-tenant SaaS.
 
 ## Why it exists
 
@@ -35,13 +35,15 @@ The browser dashboard polls five management APIs every five seconds. PostgreSQL 
 
 `MonitoringFilter` surrounds the request, `RateLimitingFilter` checks the selected policy, then `/app/**` forwards an allowlisted route to the configured origin. Allowed upstream responses, including 4xx/5xx, are recorded once. HTTP 429 is recorded as blocked and never reaches upstream. If Redis cannot decide, Latensys fails closed with HTTP 503 and records the unavailable outcome when PostgreSQL is available. Monitoring storage failures do not alter an otherwise valid upstream response; telemetry can be lost and the error is logged without credentials.
 
-The Lua limiter uses Redis server time. It removes entries outside the sliding window, counts the sorted set, rejects at the configured maximum, or inserts a unique member and sets expiry in one atomic script. Default policy is 50 requests/60 seconds per client and exact path; `/app/hello` defaults to 5/60. Other exact-path overrides are configurable in `application.yml`. Policies are validated at startup and changes require a restart.
+The Lua limiter uses Redis server time. It removes entries outside the sliding window, counts the sorted set, rejects at the configured maximum, or inserts a unique member and sets expiry in one atomic script. Default policy is 50 requests/60 seconds per client and exact path; `/app/hello` defaults to 5/60. Startup overrides are configurable in `application.yml` and require a restart to change.
+Persisted administrator policy overrides take precedence over startup overrides and apply immediately. Changes and rollbacks are audited in PostgreSQL. Optional consumer keys identify clients separately even when they share an IP address; keys are generated with 256 random bits, stored as SHA-256 hashes, revealed once, and can be revoked immediately. Public demo mode remains the default; set `API_KEYS_ENABLED=true` to require `X-API-Key` on `/app/**`.
 
 Endpoint P95 uses the exact nearest-rank calculation: sort all latency samples in the selected five- or fifteen-minute window and select `ceil(0.95 × n) - 1`. Duplicate durations remain separate samples. Redis keeps a 16-minute TTL and reads filter by timestamp. An empty window returns `null`. Exact calculation costs memory and sorting time proportional to the samples in a window; it is intentionally bounded in scope to this single application.
 
 ## Security model
 
 The sole administrator is configured with a username and BCrypt hash through environment variables. Spring Security protects the dashboard, `/monitor/*`, and `/actuator/metrics` with a server-side session; login, logout, and management changes use CSRF protection. The production profile sets the session cookie Secure, HttpOnly, and SameSite=Lax, and disables test controllers. Public `/actuator/health` exposes status without component detail. `/app/**` is public API traffic subject to rate limiting.
+The administrator can manage keys and policies at `/admin.html`. `/admin/**` requires the administrator session, and its write operations require CSRF. Key secrets are never returned by list APIs. The API description is available at `/openapi.yaml`.
 
 Only Caddy publishes ports in the production Compose stack. It overwrites `X-Real-IP` with the connection peer and removes incoming forwarding headers. Latensys accepts that client address only when the socket peer is the pinned Caddy container IP; direct requests ignore spoofed headers. The demo, database, and Redis are on a private internal network. Do not publish Latensys directly or alter the pinned proxy address without updating both Compose and its environment. Historical exposed credentials must be rotated wherever they were used; this release does not rewrite Git history.
 
@@ -73,8 +75,9 @@ Caddy obtains HTTPS certificates automatically for a reachable domain. The local
 ## Configuration and integration
 
 `.env.example` documents local variables; `deploy/env.prod.example` documents production secrets and domain. `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `REDIS_PASSWORD`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `APP_UPSTREAM_URL`, and `TRUSTED_PROXY_IP` are supplied externally in production. The Compose stack fixes the upstream to private `demo:8081` and the trusted proxy to its pinned private IP.
+See [consumer-key and policy operations](docs/ADDONS.md) for safe key issuance, policy edits, rollback, and the optional protected-client mode.
 
-To substitute your own application, keep it private, set `APP_UPSTREAM_URL` to its fixed HTTP(S) origin, and set exact `APP_ALLOWED_PATHS`. Add any matching rate policy override in configuration, then restart. This project supports one upstream and does not forward authentication credentials to it.
+To substitute your own application, keep it private, set `APP_UPSTREAM_URL` to its fixed HTTP(S) origin, and set exact `APP_ALLOWED_PATHS`. Configure a startup rate policy or save a persisted override from `/admin.html`. This project supports one upstream and does not forward authentication credentials to it.
 
 ## API reference
 
@@ -88,8 +91,10 @@ To substitute your own application, keep it private, set `APP_UPSTREAM_URL` to i
 | `GET /monitor/rpm`, `GET /monitor/blocked-trend` | Admin | Fifteen minute buckets, final bucket partial |
 | `GET /monitor/rate-limit` | Admin | Effective policy display |
 | `GET /actuator/metrics` | Admin | Spring metrics |
+| `/admin/consumer-keys` | Admin | Issue, list, and revoke consumer keys |
+| `/admin/policies` | Admin | Edit, audit, and roll back persisted policies |
 
-See [full status and field reference](docs/API.md).
+See [full status and field reference](docs/API.md) and the machine-readable [OpenAPI description](src/main/resources/static/openapi.yaml).
 
 ## Tests and measured performance
 
@@ -101,4 +106,4 @@ In a local sequential MockMvc scenario with 200 logs across 10 endpoints, three 
 
 The [demonstration guide](docs/DEMO.md) shows administrator login, real upstream successes and errors, a rate-limit rejection, metrics, P95 selection, and policy configuration. Screenshots must be captured from the running dashboard with synthetic traffic; any included images are labeled with their capture context.
 
-This release has one administrator, one configured upstream, buffered HTTP only, restart-based policy updates, synchronous request logging, and a single-process alert scheduler. Redis latency P95 can become costly for very busy endpoints, and storage failures can lose telemetry. The production stack is designed for one VM, not high availability. See [roadmap](docs/ROADMAP.md), [release notes](docs/RELEASE_NOTES.md), and [release checklist](docs/RELEASE_CHECKLIST.md).
+This release has one administrator, one configured upstream, buffered HTTP only, synchronous request logging, and a single-process alert scheduler. Redis latency P95 can become costly for very busy endpoints, and storage failures can lose telemetry. The production stack is designed for one VM, not high availability. See [roadmap](docs/ROADMAP.md), [release notes](docs/RELEASE_NOTES.md), and [release checklist](docs/RELEASE_CHECKLIST.md).

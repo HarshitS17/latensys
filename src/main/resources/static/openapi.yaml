@@ -1,0 +1,188 @@
+openapi: 3.1.0
+info:
+  title: Latensys API
+  version: 1.1.0
+  description: Single-upstream monitoring gateway. Administrator operations require a session and CSRF token for writes.
+servers:
+  - url: /
+components:
+  securitySchemes:
+    ConsumerKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    AdminSession:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+  schemas:
+    PolicyInput:
+      type: object
+      required: [maxRequests, windowSeconds]
+      properties:
+        maxRequests: {type: integer, minimum: 1}
+        windowSeconds: {type: integer, minimum: 1, maximum: 86400}
+    Error:
+      type: object
+      properties:
+        error: {type: string}
+paths:
+  /actuator/health:
+    get:
+      summary: Minimal health status
+      responses:
+        '200': {description: Healthy}
+  /app/{path}:
+    parameters:
+      - name: path
+        in: path
+        required: true
+        schema: {type: string}
+        description: Exact allowlisted upstream route. Slash-containing routes may require URL encoding or a concrete path entry.
+    get:
+      summary: Forward an allowed request
+      description: X-API-Key is required only when API_KEYS_ENABLED=true. Other supported methods are POST, PUT, PATCH, DELETE.
+      security: [{ConsumerKey: []}, {}]
+      responses:
+        '200': {description: Upstream response, status and body preserved within configured limits}
+        '401': {description: Missing, invalid, or revoked consumer key}
+        '404': {description: Route not allowed}
+        '429': {description: Sliding-window limit reached; Retry-After in seconds}
+        '502': {description: Upstream unavailable or response too large}
+        '503': {description: Redis enforcement unavailable}
+        '504': {description: Upstream timeout}
+    post:
+      summary: Forward an allowed POST request
+      security: [{ConsumerKey: []}, {}]
+      requestBody:
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200': {description: Upstream response, including its status}
+        '413': {description: Request exceeds configured body cap}
+        '429': {description: Sliding-window limit reached}
+        '503': {description: Redis enforcement unavailable}
+    put:
+      summary: Forward an allowed PUT request
+      security: [{ConsumerKey: []}, {}]
+      responses:
+        '200': {description: Upstream response}
+        '429': {description: Sliding-window limit reached}
+    patch:
+      summary: Forward an allowed PATCH request
+      security: [{ConsumerKey: []}, {}]
+      responses:
+        '200': {description: Upstream response}
+        '429': {description: Sliding-window limit reached}
+    delete:
+      summary: Forward an allowed DELETE request
+      security: [{ConsumerKey: []}, {}]
+      responses:
+        '200': {description: Upstream response}
+        '429': {description: Sliding-window limit reached}
+  /monitor/metrics:
+    get:
+      summary: Retained-period request accounting
+      security: [{AdminSession: []}]
+      responses:
+        '200': {description: Attempted, allowed, blocked, unavailable, and error metrics}
+        '401': {description: Administrator session required}
+  /monitor/endpoints:
+    get:
+      summary: Endpoint statistics and exact P95
+      security: [{AdminSession: []}]
+      parameters:
+        - name: window
+          in: query
+          schema: {type: integer, enum: [5, 15], default: 5}
+      responses:
+        '200': {description: Per-endpoint statistics}
+        '400': {description: Unsupported window}
+  /monitor/rate-limit:
+    get:
+      summary: Effective default and route policies
+      security: [{AdminSession: []}]
+      responses:
+        '200': {description: Policy and blocked traffic statistics}
+  /admin/consumer-keys:
+    get:
+      summary: List key metadata without secrets
+      security: [{AdminSession: []}]
+      responses:
+        '200': {description: Key IDs, labels, prefixes, and status}
+    post:
+      summary: Create a consumer key; secret appears only in this response
+      security: [{AdminSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label: {type: string, maxLength: 100}
+      responses:
+        '201': {description: New key and one-time secret}
+        '403': {description: Missing CSRF token}
+  /admin/consumer-keys/{id}:
+    delete:
+      summary: Revoke a consumer key immediately
+      security: [{AdminSession: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '204': {description: Revoked}
+        '404': {description: Key not found}
+  /admin/policies:
+    get:
+      summary: List persisted route overrides
+      security: [{AdminSession: []}]
+      responses:
+        '200': {description: Current overrides}
+    put:
+      summary: Upsert an exact-route policy
+      security: [{AdminSession: []}]
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PolicyInput'}
+      responses:
+        '200': {description: Updated policy}
+    delete:
+      summary: Remove a persisted override
+      security: [{AdminSession: []}]
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        '204': {description: Removed}
+  /admin/policies/history:
+    get:
+      summary: Latest 100 policy changes
+      security: [{AdminSession: []}]
+      responses:
+        '200': {description: Audit entries, newest first}
+  /admin/policies/rollback/{id}:
+    post:
+      summary: Restore a policy's state before the selected audit entry
+      security: [{AdminSession: []}]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '204': {description: Restored}

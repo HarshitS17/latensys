@@ -4,6 +4,8 @@ import com.harshit.monitoring.config.RateLimitConfig;
 import com.harshit.monitoring.config.AppProxyConfig;
 import com.harshit.monitoring.service.RedisRateLimiter;
 import com.harshit.monitoring.service.ClientIdentityResolver;
+import com.harshit.monitoring.service.ConsumerKeyService;
+import com.harshit.monitoring.service.PolicyService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
@@ -28,18 +30,23 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private final RateLimitConfig config;
     private final AppProxyConfig appProxy;
     private final ClientIdentityResolver identity;
+    private final ConsumerKeyService consumerKeys;
+    private final PolicyService policies;
 
     public RateLimitingFilter(RedisRateLimiter limiter, RateLimitConfig config) {
-        this(limiter, config, null, new ClientIdentityResolver(""));
+        this(limiter, config, null, new ClientIdentityResolver(""), null, null);
     }
 
     @Autowired
     public RateLimitingFilter(RedisRateLimiter limiter, RateLimitConfig config, AppProxyConfig appProxy,
-                              ClientIdentityResolver identity) {
+                              ClientIdentityResolver identity, ConsumerKeyService consumerKeys,
+                              PolicyService policies) {
         this.limiter = limiter;
         this.config = config;
         this.appProxy = appProxy;
         this.identity = identity;
+        this.consumerKeys = consumerKeys;
+        this.policies = policies;
     }
 
     @Override
@@ -53,10 +60,32 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws ServletException, IOException {
         String uri = RequestPaths.metricPath(request.getRequestURI(),
                 appProxy == null ? java.util.List.of() : appProxy.getAllowedPaths());
-        RateLimitConfig.Policy rule = config.resolve(uri);
+        RateLimitConfig.Policy rule = policies == null ? config.resolve(uri) : policies.resolve(uri);
+        String client = identity.resolve(request);
+        if (request.getRequestURI().startsWith("/app/") && consumerKeys != null && consumerKeys.enabled()) {
+            Long keyId;
+            try {
+                keyId = consumerKeys.authenticate(request.getHeader("X-API-Key"));
+            } catch (RuntimeException e) {
+                log.warn("Consumer-key lookup unavailable ({})", e.getClass().getSimpleName());
+                request.setAttribute(DECISION_ATTRIBUTE, "AUTH_REJECTED");
+                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"key_lookup_unavailable\"}");
+                return;
+            }
+            if (keyId == null) {
+                request.setAttribute(DECISION_ATTRIBUTE, "AUTH_REJECTED");
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"invalid_api_key\"}");
+                return;
+            }
+            client = "key:" + keyId;
+        }
         RedisRateLimiter.Decision decision;
         try {
-            decision = limiter.check(identity.resolve(request), uri,
+            decision = limiter.check(client, uri,
                     rule.getMaxRequests(), rule.getWindowSeconds());
         } catch (RuntimeException e) {
             log.warn("Rate-limit decision unavailable ({})", e.getClass().getSimpleName());

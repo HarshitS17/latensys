@@ -102,6 +102,9 @@ security:
     password-hash: ${ADMIN_PASSWORD_HASH}
   trusted-proxy-ip: ${TRUSTED_PROXY_IP:}
 
+api-keys:
+  enabled: ${API_KEYS_ENABLED:false}
+
 app:
   upstream-url: ${APP_UPSTREAM_URL:http://127.0.0.1:8081}
   connect-timeout: ${APP_CONNECT_TIMEOUT:2s}

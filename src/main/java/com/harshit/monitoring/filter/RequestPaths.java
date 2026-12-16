@@ -8,6 +8,9 @@ final class RequestPaths {
     static boolean isInternal(String uri) {
         return uri.equals("/") || uri.equals("/error")
                 || uri.equals("/login") || uri.equals("/logout") || uri.startsWith("/auth/")
+                || uri.startsWith("/admin/") || uri.equals("/admin")
+                || uri.equals("/openapi.yaml")
+                || uri.equals("/admin.html") || uri.equals("/admin.js") || uri.equals("/admin.css")
                 || uri.startsWith("/test/alerts/")
                 || uri.startsWith("/monitor/") || uri.equals("/monitor")
                 || uri.startsWith("/actuator/") || uri.equals("/actuator")

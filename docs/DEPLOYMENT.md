@@ -18,6 +18,7 @@ curl --fail --show-error https://YOUR_DOMAIN/actuator/health
 ```
 
 Only Caddy should have host port mappings. Confirm unauthenticated `/monitor/metrics` returns 401, `/test/hello` is unavailable, and allowed `/app/hello` traffic updates the dashboard after administrator login. Check `docker compose ... logs --tail=100` for startup errors without sharing logs that might contain environment data. Caddy stores its certificate state in `caddy_data`; PostgreSQL and Redis use named volumes.
+For a private client integration, set `API_KEYS_ENABLED=true`, restart Latensys, create a key in `/admin.html`, and pass it only in the `X-API-Key` header. The default public demo mode leaves this flag false. See [consumer access guide](ADDONS.md).
 
 ## Local HTTPS verification
 
@@ -25,7 +26,7 @@ For a disposable local stack, use a private environment file with `DOMAIN=localh
 
 ## Existing databases
 
-A fresh empty PostgreSQL volume migrates through Flyway V1 and V2 automatically. For a nonempty M0/M1 database, back it up, inspect the table shape, then deliberately baseline V1 with Flyway CLI before starting this application. Do not auto-baseline an unknown schema. V2 adds the decision column if needed and creates indexes; Hibernate validates after migration. The automated migration tests cover fresh and reviewed legacy shapes.
+A fresh empty PostgreSQL volume migrates through Flyway V1, V2, and V3 automatically. For a nonempty M0/M1 database, back it up, inspect the table shape, then deliberately baseline V1 with Flyway CLI before starting this application. Do not auto-baseline an unknown schema. V2 adds the decision column if needed and creates indexes; V3 adds consumer keys, persisted policies, and policy audit history. Hibernate validates after migration. The automated migration tests cover fresh and reviewed legacy shapes.
 
 ## Backup and restore
 

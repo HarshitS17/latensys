@@ -32,7 +32,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/login", "/style.css", "/actuator/health", "/auth/csrf", "/app/**").permitAll()
+                .requestMatchers("/login", "/style.css", "/actuator/health", "/auth/csrf", "/openapi.yaml", "/app/**").permitAll()
                 .anyRequest().authenticated())
             .formLogin(form -> form.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
             .logout(logout -> logout.logoutSuccessUrl("/login?logout").invalidateHttpSession(true)

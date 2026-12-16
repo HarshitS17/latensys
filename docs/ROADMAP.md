@@ -36,3 +36,7 @@ Multi-stage Java 17 images, non-root processes, health checks, and a production 
 ## Beyond v1.0 scope
 
 Multi-service monitoring and enterprise SaaS features are not planned milestones for this bounded release.
+
+## Post v1.0 additions in the current working tree
+
+Optional per-consumer API keys, administrator-managed persisted policies with audit and rollback, a static OpenAPI description, a management page, weekly dependency update configuration, and a production Compose HTTPS smoke workflow have been added. They require review and hosted CI verification before a follow-up release. Public deployment remains pending a VM and domain.

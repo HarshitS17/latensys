@@ -1,0 +1,52 @@
+name: Production stack smoke
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  https-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install local password utility
+        run: sudo apt-get update && sudo apt-get install -y apache2-utils
+      - name: Create synthetic private environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_password="$(openssl rand -hex 18)"
+          printf '%s' "$test_password" > "$RUNNER_TEMP/latensys-ci-password"
+          chmod 600 "$RUNNER_TEMP/latensys-ci-password"
+          hash="$(htpasswd -nbBC 10 admin "$test_password" | cut -d: -f2-)"
+          {
+            printf '%s\n' 'DOMAIN=localhost' 'HTTP_PORT=18080' 'HTTPS_PORT=18443'
+            printf '%s\n' 'CADDYFILE_PATH=./deploy/Caddyfile.local' 'DB_NAME=latensys' 'DB_USERNAME=latensys'
+            printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf '%s\n' 'ADMIN_USERNAME=admin' 'API_KEYS_ENABLED=false'
+            printf "ADMIN_PASSWORD_HASH='%s'\n" "$hash"
+          } > "$RUNNER_TEMP/latensys-ci.env"
+          chmod 600 "$RUNNER_TEMP/latensys-ci.env"
+      - name: Build and start production stack
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/latensys-ci.env" -f compose.prod.yaml -p latensys-ci config --quiet
+          docker compose --env-file "$RUNNER_TEMP/latensys-ci.env" -f compose.prod.yaml -p latensys-ci up -d --build --wait
+          docker cp latensys-ci-caddy-1:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/latensys-ci-root.crt"
+      - name: Run verified HTTPS smoke test
+        run: python3 scripts/m4_smoke.py --ca-cert "$RUNNER_TEMP/latensys-ci-root.crt" --admin-password-file "$RUNNER_TEMP/latensys-ci-password"
+      - name: Verify protected consumer mode
+        run: |
+          sed -i 's/API_KEYS_ENABLED=false/API_KEYS_ENABLED=true/' "$RUNNER_TEMP/latensys-ci.env"
+          docker compose --env-file "$RUNNER_TEMP/latensys-ci.env" -f compose.prod.yaml -p latensys-ci up -d --no-build --wait
+          python3 scripts/key_mode_smoke.py --ca-cert "$RUNNER_TEMP/latensys-ci-root.crt" --admin-password-file "$RUNNER_TEMP/latensys-ci-password"
+      - name: Show service state on failure
+        if: failure()
+        run: docker compose --env-file "$RUNNER_TEMP/latensys-ci.env" -f compose.prod.yaml -p latensys-ci ps
+      - name: Remove synthetic stack
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/latensys-ci.env" ]; then
+            docker compose --env-file "$RUNNER_TEMP/latensys-ci.env" -f compose.prod.yaml -p latensys-ci down --volumes --remove-orphans
+          fi

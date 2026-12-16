@@ -57,17 +57,19 @@ public class MonitoringFilter extends OncePerRequestFilter {
             int status = !completed && response.getStatus() < 400 ? 500 : response.getStatus();
             String decision = (String) request.getAttribute(RateLimitingFilter.DECISION_ATTRIBUTE);
             if (decision == null) decision = "ALLOWED";
-            try {
-                repository.save(new ApiRequestLog(request.getMethod(), metricPath(request.getRequestURI()),
-                        status, latency, decision));
-            } catch (RuntimeException e) {
-                log.warn("PostgreSQL monitoring write failed ({})", e.getClass().getSimpleName());
-            }
-            if ("ALLOWED".equals(decision)) {
+            if (!"AUTH_REJECTED".equals(decision)) {
                 try {
-                    samples.record(metricPath(request.getRequestURI()), latency);
+                    repository.save(new ApiRequestLog(request.getMethod(), metricPath(request.getRequestURI()),
+                            status, latency, decision));
                 } catch (RuntimeException e) {
-                    log.warn("Redis latency write failed ({})", e.getClass().getSimpleName());
+                    log.warn("PostgreSQL monitoring write failed ({})", e.getClass().getSimpleName());
+                }
+                if ("ALLOWED".equals(decision)) {
+                    try {
+                        samples.record(metricPath(request.getRequestURI()), latency);
+                    } catch (RuntimeException e) {
+                        log.warn("Redis latency write failed ({})", e.getClass().getSimpleName());
+                    }
                 }
             }
         }

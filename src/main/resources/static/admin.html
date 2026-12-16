@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administration · Latensys</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<main>
+  <header><div><h1>Latensys administration</h1><p>Consumer keys and endpoint policies</p></div><a href="/">Back to dashboard</a></header>
+  <p id="message" role="status" aria-live="polite"></p>
+  <section><h2>API consumer keys</h2><p>New secrets appear once. Store them privately; only a hash is retained.</p>
+    <form id="keyForm"><label>Client label <input id="keyLabel" maxlength="100" required></label><button>Create key</button></form>
+    <div id="newSecret" hidden><strong>Copy this secret now:</strong><code id="secretText"></code></div>
+    <div class="table-wrap"><table><thead><tr><th>Label</th><th>Prefix</th><th>Created</th><th>Status</th><th>Action</th></tr></thead><tbody id="keys"></tbody></table></div>
+  </section>
+  <section><h2>Exact route policy</h2><p>Persisted overrides take precedence over startup defaults. Limits apply immediately after a successful save.</p>
+    <form id="policyForm"><label>Path <input id="policyPath" placeholder="/app/hello" required></label><label>Requests <input id="policyMax" type="number" min="1" required></label><label>Window seconds <input id="policyWindow" type="number" min="1" max="86400" required></label><button>Save policy</button></form>
+    <div class="table-wrap"><table><thead><tr><th>Path</th><th>Limit</th><th>Updated by</th><th>Updated</th><th>Action</th></tr></thead><tbody id="policies"></tbody></table></div>
+  </section>
+  <section><h2>Recent policy changes</h2><div class="table-wrap"><table><thead><tr><th>When</th><th>Path</th><th>Action</th><th>By</th><th>Restore previous</th></tr></thead><tbody id="history"></tbody></table></div></section>
+</main><script src="/admin.js"></script>
+</body></html>

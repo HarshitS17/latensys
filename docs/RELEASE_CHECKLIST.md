@@ -21,3 +21,13 @@ This file is a review gate, not a claim that a public release already happened.
 - [ ] Rotate any credentials historically exposed in Git; keep private environment files out of Git.
 - [ ] Provide/authorize VM and domain if public deployment is desired; then verify public HTTPS and firewall rules.
 - [ ] Decide on and create the commit, tag, GitHub release, and public deployment manually after review.
+
+## Unreleased additions review
+
+- [x] Optional consumer-key identity and persisted policies have container-backed integration tests.
+- [x] Administrator page, OpenAPI description, Docker smoke workflow, and Dependabot configuration are present.
+- [x] Java 17 clean verification passes with the additions: 40 tests, zero failures/errors/skips.
+- [x] Local HTTPS Compose smoke passes in public and protected consumer modes; desktop and 375 px dashboard/admin layouts were inspected without page-level horizontal overflow.
+- [ ] Confirm the new GitHub Actions workflow passes on a hosted runner after review and push.
+- [ ] Export live synthetic desktop and narrow dashboard/admin screenshots; browser export was blocked, though the layouts were inspected inline.
+- [ ] Deploy to a public VM and domain when those resources are available.
